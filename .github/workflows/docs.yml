@@ -28,10 +28,7 @@ jobs:
       smoke-paths: |
         getting-started/installation/index.html
         examples/index.html
-        examples/example-tutorial/index.html
-        example-scripts/index.html
-        example-scripts/sine-wave/index.html
-        api/app/index.html
-        api/app/main/index.html
-        examples/example-tutorial/example_tutorial.ipynb
-        example-scripts/sine-wave/plot-1.png
+        examples/parameters/index.html
+        api/sapic/index.html
+        api/sapic/parameters/index.html
+        examples/parameters/parameters.ipynb

@@ -1,18 +1,12 @@
 ---
 title: Installation
-description: Create a Python environment and install template-python.
+description: Create a Python environment and install sapic.
 ---
 
 Install the package and its requirements with uv:
 
 ```bash
 uv sync
-```
-
-Run the code with:
-
-```bash
-template-python
 ```
 
 ## Optional extras
