@@ -5,6 +5,17 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- `Simulation` takes the plasma-params groups: `Simulation(domain, timing, species=...,
+  field_bcs=..., particle_bcs=...)` replaces `Simulation(size, mesh, dt, bcs_...)`. The domain
+  is `sapic.Tree` (a `plasma_params.Domain` from the origin with the octree `level`), replacing
+  `TreeParams`. The groups are gathered into a `sapic.Case` (`sim.case`) and checked against
+  each other and against `sapic.CAPABILITIES` (2D Cartesian, doubly periodic); boundary
+  conditions left out are periodic. `Simulation.from_case(case)` runs a case read from a file.
+  Species are `plasma_params.Species` (`add_species(species)`, a weight required), and `run()`
+  without `steps` runs to the end of the timing.
+
 ### Fixed
 
 - `setup_project.sh` also renames the docs smoke paths (`api/sapic/...` in `docs.yml`), so the

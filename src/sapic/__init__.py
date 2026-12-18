@@ -10,7 +10,7 @@ from importlib.metadata import PackageNotFoundError, version
 from typing import TYPE_CHECKING, Any
 
 from sapic import parameters
-from sapic.parameters import TreeParams
+from sapic.parameters import CAPABILITIES, Case, Tree
 
 if TYPE_CHECKING:
     from sapic.sim import Simulation, Stage
@@ -22,7 +22,7 @@ except (
 ):  # pragma: no cover - not installed, e.g. run from a source tree
     __version__ = "0.0.0+unknown"
 
-__all__ = ["Simulation", "Stage", "TreeParams", "parameters"]
+__all__ = ["CAPABILITIES", "Case", "Simulation", "Stage", "Tree", "parameters"]
 
 
 def __getattr__(name: str) -> Any:

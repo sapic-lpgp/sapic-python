@@ -6,9 +6,9 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 import numpy as np
-from plasma_params.units import to_unit
+from plasma_params import FieldBCs, ParticleBCs, Species, Timing
 
-from sapic.parameters import FieldBCs, ParticleBCs, TreeParams
+from sapic.parameters import CAPABILITIES, Case, Tree, UnsupportedError
 
 try:
     from sapic._engine import Engine  # pyright: ignore[reportMissingImports]
@@ -23,22 +23,6 @@ except (
 Stage = tuple[str, Callable[["Simulation"], None]]
 
 
-def _require_periodic(bcs_field: FieldBCs, bcs_particles: ParticleBCs) -> None:
-    """The box is 2D and doubly periodic so far: say so for any other condition."""
-    for name, bcs in (("field", bcs_field), ("particle", bcs_particles)):
-        if bcs.ndim != 2:
-            raise ValueError(
-                f"{name} boundary conditions must cover 2 axes, got {bcs.ndim}"
-            )
-        for axis in ("x", "y"):
-            for side in ("min", "max"):
-                kind = bcs.get_bc(axis, side).bc_type
-                if kind != "periodic":
-                    raise NotImplementedError(
-                        f"{name} boundary {axis}/{side} is {kind!r}: only periodic is wired up so far"
-                    )
-
-
 def _stage(function: Callable[[], None]) -> Callable[[Simulation], None]:
     """Return ``function`` as a stage, which takes the simulation."""
     return lambda sim: function()
@@ -46,6 +30,19 @@ def _stage(function: Callable[[], None]) -> Callable[[Simulation], None]:
 
 class Simulation:
     """A box with particles and the loop over its time steps.
+
+    The parameter groups are those of plasma-params, with `Tree` as the domain::
+
+        Simulation(
+            domain=Tree(upper_bound="1 mm", level=3),
+            timing=Timing(dt="0.1 ns", t_end="10 ns"),
+            species=[Species("e-", weight=1e3)],
+        )
+
+    They are gathered into a `Case` (``sim.case``), which checks them against each other and
+    against `CAPABILITIES`, so one error lists every problem; boundary conditions left out are
+    periodic. A run read from a file starts with `from_case`. The species are added without
+    markers: `load` places them.
 
     `run` is the Python loop; each step calls the functions of `stages` in order, so a stage can be
     inserted, replaced or removed before running:
@@ -55,32 +52,41 @@ class Simulation:
 
     def __init__(  # noqa: D107
         self,
-        size: Sequence[float | str],
-        mesh: TreeParams,
-        dt: float | str,
+        domain: Tree,
+        timing: Timing,
         *,
-        bcs_field: FieldBCs | None = None,
-        bcs_particles: ParticleBCs | None = None,
+        species: Sequence[Species] = (),
+        field_bcs: FieldBCs | None = None,
+        particle_bcs: ParticleBCs | None = None,
         tolerance: float = 1e-6,
         max_iterations: int = 20_000,
         quiet: bool = True,
     ) -> None:
-        bcs_field = FieldBCs.periodic(2) if bcs_field is None else bcs_field
-        bcs_particles = (
-            ParticleBCs.periodic(2) if bcs_particles is None else bcs_particles
+        if timing is None:
+            raise ValueError("a SAPIC run needs a timing (dt)")
+        case = Case(
+            domain=domain,
+            timing=timing,
+            species=species,
+            field_bcs=FieldBCs.periodic(2) if field_bcs is None else field_bcs,
+            particle_bcs=(
+                ParticleBCs.periodic(2) if particle_bcs is None else particle_bcs
+            ),
         )
-        _require_periodic(bcs_field, bcs_particles)
-        if not isinstance(mesh, TreeParams):
-            raise TypeError(f"mesh is a TreeParams, got {mesh!r}")
-        self.mesh = mesh
-        self.bcs_field = bcs_field
-        self.bcs_particles = bcs_particles
-        # numbers are in SI; astropy quantities and strings such as "1 m" or "0.1 ns" also work
-        self.size = to_unit(size, "m")
-        self.dt: float = to_unit(dt, "s")
+        case.check(CAPABILITIES)
+        self.case = case
+        self.domain: Tree = case.domain
+        # Case normalized each group, so none is None
+        assert case.field_bcs and case.particle_bcs and case.timing
+        assert case.timing.dt is not None and case.timing.num_steps is not None
+        self.field_bcs = case.field_bcs
+        self.particle_bcs = case.particle_bcs
+        self.timing = case.timing
+        self.dt: float = case.timing.dt
+        self.num_steps: int = case.timing.num_steps
         self._engine = Engine(
-            self.size,
-            mesh.level,
+            self.domain.lengths,
+            self.domain.level,
             self.dt,
             tolerance=tolerance,
             max_iterations=max_iterations,
@@ -89,15 +95,65 @@ class Simulation:
         self.stages: list[Stage] = [
             (name, _stage(function)) for name, function in self._engine.stages
         ]
+        self.species: dict[str, Species] = {}
+        for each in case.species:
+            self.add_species(each)
+
+    @classmethod
+    def from_case(cls, case: Case, **options: Any) -> Simulation:
+        """Return the simulation of ``case``, a `sapic.Case` (e.g. read from a file).
+
+        ``options`` are the solver options of the constructor (``tolerance``, ...). The
+        random-number and output groups are refused: SAPIC does not read them yet.
+        """
+        if not isinstance(case, Case):
+            raise TypeError(f"case is a sapic.Case, got {case!r}")
+        unused = [
+            name for name in ("random", "output") if getattr(case, name) is not None
+        ]
+        if unused:
+            raise NotImplementedError(f"SAPIC does not read the case's {unused} yet")
+        if case.nvel != 3:
+            raise UnsupportedError("SAPIC", [f"{case.nvel} velocity components"])
+        return cls(
+            case.domain,
+            case.timing,  # pyright: ignore[reportArgumentType]
+            species=case.species,
+            field_bcs=case.field_bcs,
+            particle_bcs=case.particle_bcs,
+            **options,
+        )
+
+    @property
+    def size(self) -> tuple[float, ...]:
+        """Return the length of the box along each axis [m]."""
+        return self.domain.lengths
 
     # -- setup -----------------------------------------------------------------------------
 
-    def add_species(self, name: str, mass: float, charge: float, weight: float) -> None:
-        """A species of macro-particles that all carry the same `weight` (real particles each)."""
-        self._engine.add_species(name, mass, charge, weight)
+    def add_species(self, species: Species) -> None:
+        """Add a species of macro-particles that each carry ``species.weight`` real particles."""
+        if species.name in self.species:
+            raise ValueError(f"species {species.name!r} is added already")
+        if species.weight is None:
+            raise ValueError(f"species {species.name!r} needs a weight in SAPIC")
+        CAPABILITIES.check(
+            Case(
+                domain=self.domain,
+                species=[species],
+                field_bcs=self.field_bcs,
+                particle_bcs=self.particle_bcs,
+            )
+        )
+        self._engine.add_species(
+            species.name, species.mass, species.charge, species.weight
+        )
+        self.species[species.name] = species
 
     def load(self, name: str, position: np.ndarray, velocity: np.ndarray) -> None:
-        """Add markers: `position` is (n, 2) and `velocity` is (n, 3)."""
+        """Add markers of species ``name``: `position` is (n, 2) and `velocity` is (n, 3)."""
+        if name not in self.species:
+            raise KeyError(f"no species {name!r}; added: {sorted(self.species)}")
         position = np.asarray(position, dtype=float)
         velocity = np.asarray(velocity, dtype=float)
         if position.ndim != 2 or position.shape[1] != 2:
@@ -119,8 +175,8 @@ class Simulation:
 
     @property
     def time(self) -> float:
-        """Return the simulated time [s]."""
-        return self.iteration * self.dt
+        """Return the simulated time [s], from the timing's ``t_start``."""
+        return self.timing.t_start + self.iteration * self.dt
 
     def n_particles(self, name: str) -> int:
         """Return the number of markers of species ``name`` on this rank."""
@@ -134,16 +190,19 @@ class Simulation:
 
     def run(
         self,
-        steps: int,
+        steps: int | None = None,
         callback: Callable[[Simulation], Any] | None = None,
         every: int = 1,
     ) -> None:
         """Advance `steps` iterations, calling `callback(sim)` after every `every`-th one.
 
-        Calling `run` again continues from where it stopped.
+        Without `steps`, run to the end of the case's timing (``num_steps`` in all). Calling
+        `run` again continues from where it stopped.
         """
         if every < 1:
             raise ValueError("every must be at least 1")
+        if steps is None:
+            steps = max(self.num_steps - self.iteration, 0)
         for _ in range(steps):
             self.step()
             if callback is not None and self.iteration % every == 0:
