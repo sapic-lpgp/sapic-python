@@ -1,18 +1,18 @@
 // @ts-check
 // The shared max-models docs setup (@max-models/maxpages): served at
-// https://max-models.github.io/template-python/, with math, the API reference and a link check.
+// https://sapic-lpgp.github.io/sapic-python/, with math, the API reference and a link check.
 import { defineDocs } from '@max-models/maxpages';
 
 export default defineDocs({
-	repo: 'template-python',
-	title: 'template-python',
-	description: 'Template repository for Python projects.',
-	pythonPackage: 'app',
+	repo: 'sapic-python',
+	title: 'sapic',
+	description: 'The Python interface of SAPIC.',
+	pythonPackage: 'sapic',
 	nav: [
 		{ label: 'Getting started', link: '/getting-started/installation/' },
 		{ label: 'Examples', link: '/examples/' },
 		{ label: 'Development', link: '/development/docs/' },
-		{ label: 'API', link: '/api/app/' },
+		{ label: 'API', link: '/api/sapic/' },
 	],
 	sidebar: [
 		{
