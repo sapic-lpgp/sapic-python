@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.10"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -2647,7 +2647,7 @@ wheels = [
 [[package]]
 name = "plasma-params"
 version = "0.1.0"
-source = { git = "https://github.com/max-models/plasma-params?branch=devel#d574e025f4309cb015132a41ad96f17c757cbc52" }
+source = { git = "https://github.com/max-models/plasma-params?branch=devel#cccb82b0ab05edb4038a7a8dad915be6060954fd" }
 dependencies = [
     { name = "astropy", version = "6.1.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "astropy", version = "8.0.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },

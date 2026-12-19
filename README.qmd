@@ -24,13 +24,28 @@ make install    # uv sync --extra dev, plus the pre-commit hooks
 
 ## Parameters
 
-```python
-from sapic.parameters import FieldBCs, ParticleBCs, TreeParams
+`Simulation` takes the parameter groups of
+[plasma-params](https://github.com/max-models/plasma-params), shared with the other plasma
+codes, with SAPIC's `Tree` (the box and its octree level) as the domain. It checks them against
+each other and against what SAPIC supports, and needs the compiled SAPIC, which is not released
+yet.
 
-tree = TreeParams(level=3)
-field = FieldBCs.periodic(2)
-particles = ParticleBCs.periodic(2)
+```python
+import sapic
+from sapic.parameters import FieldBCs, ParticleBCs, Species, Timing, Tree
+
+sim = sapic.Simulation(
+    domain=Tree(upper_bound="1 mm", level=3),
+    timing=Timing(dt="0.1 ns", t_end="10 ns"),
+    species=[Species("e-", number_density="1e15 m^-3", temperature="3 eV", weight=1e3)],
+    field_bcs=FieldBCs.periodic(2),  # the default
+    particle_bcs=ParticleBCs.periodic(2),
+)
+sim.run()  # to the end of the timing
 ```
+
+A run read from a file is a `sapic.Case` (the groups together, as one dictionary):
+`sapic.Simulation.from_case(case)`.
 
 ## Development
 
