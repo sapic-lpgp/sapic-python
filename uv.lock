@@ -4129,7 +4129,7 @@ wheels = [
 [[package]]
 name = "takeout"
 version = "0.1.0"
-source = { git = "https://github.com/max-models/takeout?branch=devel#ee4e3f8d54f83c94783fec346ee14aa9a8178183" }
+source = { git = "https://github.com/max-models/takeout?branch=devel#2803d355093e445052cfc5d4f0abc17cfe3bb03b" }
 dependencies = [
     { name = "methodcard" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
