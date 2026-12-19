@@ -1,4 +1,4 @@
-"""The output of a SAPIC run: `Output`, read like every code's output (`takeout.RunOutput`).
+"""The output of a SAPIC run: `Output`, read like every code's output (`plasma_data.RunOutput`).
 
 `Simulation.run` records the fields on the leaves of the tree and the markers of each species,
 in memory, at the steps the run's `plasma_params.Output` asks for, and returns the `Output`.
@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
-import takeout
+import plasma_data
 from plasma_params import Species
 
 if TYPE_CHECKING:
@@ -48,7 +48,7 @@ class _Blocks:
     values: np.ndarray
 
 
-class Output(takeout.RunOutput):
+class Output(plasma_data.RunOutput):
     """The records of a SAPIC run, kept in memory.
 
     `keys` are SAPIC's field names (``rho``, ``phi``, ``Ex``, ``Ey``); `evaluate` returns one
@@ -204,7 +204,7 @@ class Output(takeout.RunOutput):
                 )
         return output
 
-    # takeout.RunOutput ---------------------------------------------------#
+    # plasma_data.RunOutput ---------------------------------------------------#
 
     def keys(self) -> tuple[str, ...]:
         """Return the recorded fields, sorted."""
@@ -255,7 +255,7 @@ class Output(takeout.RunOutput):
             "species": names,
             "mass": [self._species[n].mass for n in names],
             "charge": [self._species[n].charge for n in names],
-            **takeout.provenance("sapic", parameters),
+            **plasma_data.provenance("sapic", parameters),
         }
 
     def _format_samples(self) -> xr.Dataset | None:
@@ -271,7 +271,7 @@ class Output(takeout.RunOutput):
         per_species = []
         for records in self._markers.values():
             per_record = [
-                takeout.marker_samples(
+                plasma_data.marker_samples(
                     None, positions[:, :2].T, velocities.T, weights, num_samples=size
                 ).assign_coords(t=time)
                 for time, (positions, velocities, weights) in zip(

@@ -7,7 +7,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- `Simulation.run` returns a `sapic.Output`, a `takeout.RunOutput` like picnic's output:
+- `Simulation.run` returns a `sapic.Output`, a `plasma_data.RunOutput` like picnic's output:
   the fields `rho`, `phi`, `Ex`, `Ey` and the markers, recorded in memory at the start, every
   `output.every` steps (`Simulation(output=plasma_params.Output(...))`, also from a case file)
   and at the end. `evaluate` puts a field of the tree on a uniform grid at the finest
@@ -15,7 +15,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   markers of a species, `dataset` and `to_netcdf` the run in the shared output format. The
   leaves and markers of every MPI rank are gathered on rank 0 (`Engine.gather`, over SAPIC's
   own communicator), which holds the whole run; the other ranks record nothing. `rho` is the
-  charge density in C/m^3 (the weight of a 2D marker counts the particles per metre of depth). Adds the `takeout`, `plasma-plots` and `xarray` dependencies;
+  charge density in C/m^3 (the weight of a 2D marker counts the particles per metre of depth). Adds the `plasma-data`, `plasma-plots` and `xarray` dependencies;
   needs the engine's `field_blocks` and `markers` (sapic-lpgp/sapic#163).
 - `sapic.Output.from_dumps(mesh_folder)` reads the fields of the HDF5 mesh dumps that
   SAPIC's executable writes (`mesh_<iteration>.h5`, the files of the ranks joined) into a

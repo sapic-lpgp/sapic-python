@@ -6,8 +6,8 @@ from pathlib import Path
 
 import h5py
 import numpy as np
+import plasma_data
 import pytest
-import takeout
 from plasma_params import Species
 
 from sapic import Output
@@ -95,7 +95,7 @@ def test_reads_listed_files_and_the_shared_format(mesh: Path) -> None:
 
     assert out.times == [2.5]
     dataset = out.dataset()
-    assert takeout.validate(dataset) == []
+    assert plasma_data.validate(dataset) == []
     assert "potential" in dataset
     assert "species" not in dataset.dims  # the dumps have no markers
     with pytest.raises(KeyError, match="no marker records"):

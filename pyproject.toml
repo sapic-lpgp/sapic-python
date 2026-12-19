@@ -28,8 +28,8 @@ dependencies = [
   "plasma-params",
   # sapic.Output: the AMR tree onto a uniform grid
   "plasma-plots",
-  # sapic.Output is a takeout.RunOutput
-  "takeout",
+  # sapic.Output is a plasma_data.RunOutput
+  "plasma-data",
   "xarray",
 ]
 optional-dependencies.dev = [
@@ -89,4 +89,4 @@ report.show_missing = true
 # cunumpy = { git = "https://github.com/max-models/cunumpy", branch = "devel" }
 plasma-params = { git = "https://github.com/max-models/plasma-params", branch = "devel" }
 plasma-plots = { git = "https://github.com/max-models/plasma-plots", branch = "devel" }
-takeout = { git = "https://github.com/max-models/takeout", branch = "devel" }
+plasma-data = { git = "https://github.com/max-models/plasma-data", branch = "devel" }

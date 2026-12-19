@@ -172,7 +172,7 @@ def test_run_records_and_returns_the_output(sim_module):
 
 
 def test_the_output_in_the_shared_format(sim_module):
-    import takeout
+    import plasma_data
 
     sim = sim_module.Simulation(
         DOMAIN, TIMING, species=[Species("e-", weight=2.0)], output_level=0
@@ -180,7 +180,7 @@ def test_the_output_in_the_shared_format(sim_module):
     out = sim.run(2)
     assert out.evaluate("rho").shape == (3, 2, 2)  # the grid of level 0
     ds = out.dataset()
-    assert takeout.validate(ds) == []
+    assert plasma_data.validate(ds) == []
     assert {"potential", "e_field_x", "e_field_y", "charge_density"} <= set(ds)
     assert ds.attrs["code"] == "sapic" and "species" not in ds.attrs
     assert ds.attrs["mass"] == [Species("e-").mass]
