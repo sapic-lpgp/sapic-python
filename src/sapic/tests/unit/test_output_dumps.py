@@ -22,10 +22,18 @@ def _coord(index: int, level: int) -> int:
     return path << 1
 
 
+#: the fields of a mesh dump, in SAPIC's order (`PICOutput::writeToFile`)
+NAMES = ("rho", "phi", "Ex", "Ey", "density_e-", "markers_e-")
+#: the time step of the dumps [s]
+DT = 0.5
+
+
 def _write(path: Path, leaves: list[tuple[int, int, int]], iteration: int) -> None:
     """Write a dump of ``(level, ix, iy)`` leaves: field ``k`` is ``k + iteration + x``."""
     with h5py.File(path, "w") as handle:
         domain = handle.create_group("domain")
+        domain.attrs["iteration"] = np.int64(iteration)
+        domain.attrs["time"] = iteration * DT
         for key, value in {"size_x": SIZE, "size_y": SIZE}.items():
             domain.attrs[key] = value
         for key in ("n_interior_x", "n_interior_y"):
@@ -38,13 +46,14 @@ def _write(path: Path, leaves: list[tuple[int, int, int]], iteration: int) -> No
         handle["leaves/coord_y"] = np.array(
             [_coord(j, lv) for lv, _, j in leaves], np.uint32
         )
-        for k in range(6):  # rho, phi, Ex, Ey, then a density and a marker count
+        for k, name in enumerate(NAMES):
             blocks = []
             for lv, i, _ in leaves:
                 width = SIZE / 2**lv
                 x = i * width + np.linspace(0, width, NODES)
                 blocks.append(np.tile(k + iteration + x, NODES))  # i fastest, j rows
             handle[f"fields/{k}/data"] = np.array(blocks)
+            handle[f"fields/{k}"].attrs["name"] = np.bytes_(name)
 
 
 LEAVES = [(1, 0, 0), (1, 1, 0), (1, 0, 1), (1, 1, 1)]
@@ -62,7 +71,7 @@ def mesh(tmp_path: Path) -> Path:
 
 
 def test_reads_the_fields_in_order_of_iteration(mesh: Path) -> None:
-    out = Output.from_dumps(mesh, dt=0.5)
+    out = Output.from_dumps(mesh)
 
     assert out.keys() == ("Ex", "Ey", "phi", "rho")
     phi = out.evaluate("phi")
@@ -81,10 +90,10 @@ def test_reads_the_fields_in_order_of_iteration(mesh: Path) -> None:
 def test_reads_listed_files_and_the_shared_format(mesh: Path) -> None:
     electron = Species("e-")
     out = Output.from_dumps(
-        [mesh / "mesh_5.h5"], dt=1.0, species=[electron], parameters={"a": 1}
+        [mesh / "mesh_5.h5"], species=[electron], parameters={"a": 1}
     )
 
-    assert out.times == [5.0]
+    assert out.times == [2.5]
     dataset = out.dataset()
     assert takeout.validate(dataset) == []
     assert "potential" in dataset
@@ -94,25 +103,39 @@ def test_reads_listed_files_and_the_shared_format(mesh: Path) -> None:
 
 
 def test_a_single_file(mesh: Path) -> None:
-    assert Output.from_dumps(mesh / "mesh_0.h5", dt=1.0).times == [0.0]
+    assert Output.from_dumps(mesh / "mesh_0.h5").times == [0.0]
 
 
 @pytest.mark.parametrize("name", ["phi_3.h5", "mesh_a.h5"])
 def test_refuses_other_files(tmp_path: Path, name: str) -> None:
     (tmp_path / name).touch()
     with pytest.raises(ValueError, match="not a mesh dump"):
-        Output.from_dumps([tmp_path / name], dt=1.0)
+        Output.from_dumps([tmp_path / name])
 
 
 def test_refuses_an_empty_folder(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="no mesh dumps"):
-        Output.from_dumps(tmp_path, dt=1.0)
+        Output.from_dumps(tmp_path)
 
 
 def test_refuses_a_dump_without_the_fields(tmp_path: Path) -> None:
     _write(tmp_path / "mesh_0.h5", LEAVES, 0)
     with h5py.File(tmp_path / "mesh_0.h5", "a") as handle:
-        for k in (1, 2, 3, 4, 5):
-            del handle[f"fields/{k}"]
-    with pytest.raises(ValueError, match="has 1 fields"):
-        Output.from_dumps(tmp_path, dt=1.0)
+        handle["fields/2"].attrs["name"] = np.bytes_("Bz")
+    with pytest.raises(ValueError, match=r"no fields \['Ex'\]"):
+        Output.from_dumps(tmp_path)
+
+
+def test_refuses_a_dump_without_a_time(tmp_path: Path) -> None:
+    _write(tmp_path / "mesh_0.h5", LEAVES, 0)
+    with h5py.File(tmp_path / "mesh_0.h5", "a") as handle:
+        del handle["domain"].attrs["time"]
+    with pytest.raises(ValueError, match="need one time"):
+        Output.from_dumps(tmp_path)
+
+
+def test_refuses_ranks_with_different_times(mesh: Path) -> None:
+    with h5py.File(mesh / "mesh_10_1.h5", "a") as handle:
+        handle["domain"].attrs["time"] = 1.0
+    with pytest.raises(ValueError, match="need one time"):
+        Output.from_dumps(mesh)

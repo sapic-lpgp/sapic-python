@@ -41,6 +41,9 @@ class FakeEngine:
         values = np.broadcast_to(self.iteration + x / lx, (4, NODES, NODES))
         return lower, upper, np.ones(4, dtype=np.int64), np.array(values)
 
+    def gather(self, obj, root=0):
+        return [obj]  # one rank
+
     def markers(self, name):
         n = self.iteration + 1  # one more marker each step
         positions = np.tile([0.1 * self.size[0], 0.2 * self.size[1], 0.0], (n, 1))

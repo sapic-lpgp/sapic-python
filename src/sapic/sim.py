@@ -154,7 +154,10 @@ class Simulation:
     # -- setup -----------------------------------------------------------------------------
 
     def add_species(self, species: Species) -> None:
-        """Add a species of macro-particles that each carry ``species.weight`` real particles."""
+        """Add a species of markers that each carry ``species.weight`` real particles.
+
+        In 2D the weight counts the real particles per metre of depth (along ``z``).
+        """
         if species.name in self.species:
             raise ValueError(f"species {species.name!r} is added already")
         if species.weight is None:

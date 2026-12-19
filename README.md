@@ -50,7 +50,7 @@ A run of SAPIC’s own executable writes its fields as HDF5 mesh dumps
 the same `Output`, without the compiled SAPIC:
 
 ``` python
-out = sapic.Output.from_dumps("run/mesh", dt=1e-10)  # the run's time step [s]
+out = sapic.Output.from_dumps("run/mesh")
 out.evaluate("phi", t=-1)
 ```
 

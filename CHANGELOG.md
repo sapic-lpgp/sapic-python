@@ -13,11 +13,14 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and at the end. `evaluate` puts a field of the tree on a uniform grid at the finest
   refinement level or `output_level` (`plasma_plots.amr_to_grid`), `phase_space` returns the
   markers of a species, `dataset` and `to_netcdf` the run in the shared output format. The
-  records are this MPI rank's. Adds the `takeout`, `plasma-plots` and `xarray` dependencies;
+  leaves and markers of every MPI rank are gathered on rank 0 (`Engine.gather`, over SAPIC's
+  own communicator), which holds the whole run; the other ranks record nothing. `rho` is the
+  charge density in C/m^3 (the weight of a 2D marker counts the particles per metre of depth). Adds the `takeout`, `plasma-plots` and `xarray` dependencies;
   needs the engine's `field_blocks` and `markers` (sapic-lpgp/sapic#163).
-- `sapic.Output.from_dumps(mesh_folder, dt=...)` reads the fields of the HDF5 mesh dumps that
+- `sapic.Output.from_dumps(mesh_folder)` reads the fields of the HDF5 mesh dumps that
   SAPIC's executable writes (`mesh_<iteration>.h5`, the files of the ranks joined) into a
-  `sapic.Output`, at the times `iteration * dt`. `sapic.Output` is importable without the
+  `sapic.Output`, by the fields' names and at the time each dump holds (needs the
+  `field::Hdf5Metadata` of sapic-lpgp/sapic, which writes them). `sapic.Output` is importable without the
   compiled SAPIC. Adds the `h5py` dependency.
 
 ### Changed

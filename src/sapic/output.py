@@ -27,7 +27,8 @@ from plasma_params import Species
 if TYPE_CHECKING:
     import xarray as xr
 
-#: the units of SAPIC's fields
+#: the units of SAPIC's fields; ``rho`` is ``q * w / (dx * dy)`` on the nodes, C/m^3 since the
+#: weight ``w`` of a 2D marker counts the real particles per metre of depth
 FIELD_UNITS = {"rho": "C/m^3", "phi": "V", "Ex": "V/m", "Ey": "V/m"}
 #: the product of the markers of every species
 MARKERS = "markers"
@@ -54,7 +55,8 @@ class Output(takeout.RunOutput):
     as ``(t, x, y)`` on a uniform grid at ``level`` (default: the finest leaves of the run), with
     the cell centres as coordinates. `phase_space` returns the recorded markers of a species.
     `dataset` names the fields as the shared format does (``potential``, ``e_field_x``, ...).
-    The records are those of this MPI rank's leaves.
+    In a run over several MPI ranks, `record` gathers the leaves and markers of every rank on
+    rank 0, which holds the whole run; the other ranks record nothing.
     """
 
     format_names = {
@@ -101,20 +103,42 @@ class Output(takeout.RunOutput):
         ]
 
     def record(self, engine: Any, time: float) -> None:
-        """Copy the products from ``engine`` (`sapic._engine.Engine`) at ``time`` [s]."""
+        """Copy the products from ``engine`` (`sapic._engine.Engine`) at ``time`` [s].
+
+        Every rank calls it; the leaves and markers of all ranks are gathered on rank 0
+        (``engine.gather``).
+        """
+        local = (
+            {name: engine.field_blocks(name) for name in self._fields},
+            {name: engine.markers(name) for name in self._markers}
+            if MARKERS in self.products
+            else {},
+        )
+        ranks = engine.gather(local)
+        if ranks is None:  # not rank 0
+            return
         self.times.append(float(time))
         for name, records in self._fields.items():
-            records.append(_Blocks(*engine.field_blocks(name)))
+            # a rank without leaves has no (n, ny, nx) block to join
+            parts = [fields[name] for fields, _ in ranks if len(fields[name][2])]
+            records.append(
+                _Blocks(
+                    *(np.concatenate([part[k] for part in parts]) for k in range(4))
+                )
+            )
         if MARKERS in self.products:
             for name, records in self._markers.items():
-                records.append(engine.markers(name))
+                parts = [markers[name] for _, markers in ranks]
+                positions, velocities, weights = (
+                    np.concatenate([part[k] for part in parts]) for k in range(3)
+                )
+                records.append((positions, velocities, weights))
 
     @classmethod
     def from_dumps(
         cls,
         source: str | Path | Sequence[str | Path],
         *,
-        dt: float,
         species: Sequence[Species] = (),
         level: int | None = None,
         parameters: Mapping[str, Any] | None = None,
@@ -123,10 +147,11 @@ class Output(takeout.RunOutput):
 
         ``source`` is the ``mesh`` folder of a run or a list of its ``mesh_<iteration>.h5``
         files; the files of the ranks of one iteration (``mesh_<iteration>_<rank>.h5``) are
-        joined. A dump holds ``rho``, ``phi``, ``Ex`` and ``Ey`` first (then the densities and
-        marker counts of the species, which are not read); the record of iteration ``i`` is
-        at the time ``i * dt`` [s]. ``species``, ``level`` and ``parameters`` are as in
-        `Output`; the dumps have no markers.
+        joined. The fields ``rho``, ``phi``, ``Ex`` and ``Ey`` are read by the ``name`` of each
+        ``/fields/<i>`` group and the time of a record from the ``time`` of ``/domain``, both
+        written by SAPIC's `field::writeHdf5`; the densities and marker counts of the species
+        (``density_<species>``, ``markers_<species>``) are not read. ``species``, ``level`` and
+        ``parameters`` are as in `Output`; the dumps have no markers.
         """
         import plasma_plots
 
@@ -154,21 +179,27 @@ class Output(takeout.RunOutput):
                 plasma_plots.from_amr_hdf5(path) for path in by_iteration[iteration]
             ]
             for dump in dumps:
-                if len(dump.fields) < len(FIELD_UNITS):
+                missing = [name for name in FIELD_UNITS if name not in dump.fields]
+                if missing:
                     raise ValueError(
-                        f"a dump of iteration {iteration} has {len(dump.fields)} fields, "
-                        f"not {list(FIELD_UNITS)}"
+                        f"a dump of iteration {iteration} has no fields {missing}; it has "
+                        f"{sorted(dump.fields)}"
                     )
-            output.times.append(iteration * dt)
-            for position, name in enumerate(FIELD_UNITS):
+            times = {dump.time for dump in dumps}
+            time = times.pop() if len(times) == 1 else None
+            if time is None:
+                raise ValueError(
+                    f"the dumps of iteration {iteration} need one time in /domain, not "
+                    f"{times or {None}}"
+                )
+            output.times.append(float(time))
+            for name in FIELD_UNITS:
                 output._fields[name].append(
                     _Blocks(
                         lower=np.concatenate([d.cells.lower for d in dumps]),
                         upper=np.concatenate([d.cells.upper for d in dumps]),
                         levels=np.concatenate([d.cells.levels for d in dumps]),
-                        values=np.concatenate(
-                            [list(d.fields.values())[position] for d in dumps]
-                        ),
+                        values=np.concatenate([d.fields[name] for d in dumps]),
                     )
                 )
         return output
