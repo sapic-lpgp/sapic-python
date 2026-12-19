@@ -15,6 +15,10 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   markers of a species, `dataset` and `to_netcdf` the run in the shared output format. The
   records are this MPI rank's. Adds the `takeout`, `plasma-plots` and `xarray` dependencies;
   needs the engine's `field_blocks` and `markers` (sapic-lpgp/sapic#163).
+- `sapic.Output.from_dumps(mesh_folder, dt=...)` reads the fields of the HDF5 mesh dumps that
+  SAPIC's executable writes (`mesh_<iteration>.h5`, the files of the ranks joined) into a
+  `sapic.Output`, at the times `iteration * dt`. `sapic.Output` is importable without the
+  compiled SAPIC. Adds the `h5py` dependency.
 
 ### Changed
 

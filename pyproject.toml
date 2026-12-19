@@ -22,6 +22,8 @@ classifiers = [
 # PyPI rejects direct references (name @ git+...), so only version ranges go here; the
 # max-models packages come from their devel branches through [tool.uv.sources]
 dependencies = [
+  # sapic.Output.from_dumps: SAPIC's HDF5 mesh dumps
+  "h5py",
   "numpy",
   "plasma-params",
   # sapic.Output: the AMR tree onto a uniform grid
