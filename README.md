@@ -37,7 +37,9 @@ sim = sapic.Simulation(
     field_bcs=FieldBCs.periodic(2),  # the default
     particle_bcs=ParticleBCs.periodic(2),
 )
-sim.run()  # to the end of the timing
+out = sim.run()  # to the end of the timing
+phi = out.evaluate("phi", t=-1)  # the potential at the end, on a uniform grid
+out.to_netcdf("run.nc")  # the run in the shared output format
 ```
 
 A run read from a file is a `sapic.Case` (the groups together, as one

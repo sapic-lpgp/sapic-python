@@ -24,6 +24,11 @@ classifiers = [
 dependencies = [
   "numpy",
   "plasma-params",
+  # sapic.Output: the AMR tree onto a uniform grid
+  "plasma-plots",
+  # sapic.Output is a takeout.RunOutput
+  "takeout",
+  "xarray",
 ]
 optional-dependencies.dev = [
   "jupyterlab",
@@ -81,3 +86,5 @@ report.show_missing = true
 # one entry per max-models package in [project], spelled exactly like this in every repo:
 # cunumpy = { git = "https://github.com/max-models/cunumpy", branch = "devel" }
 plasma-params = { git = "https://github.com/max-models/plasma-params", branch = "devel" }
+plasma-plots = { git = "https://github.com/max-models/plasma-plots", branch = "devel" }
+takeout = { git = "https://github.com/max-models/takeout", branch = "devel" }

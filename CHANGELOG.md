@@ -5,6 +5,17 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `Simulation.run` returns a `sapic.Output`, a `takeout.RunOutput` like picnic's output:
+  the fields `rho`, `phi`, `Ex`, `Ey` and the markers, recorded in memory at the start, every
+  `output.every` steps (`Simulation(output=plasma_params.Output(...))`, also from a case file)
+  and at the end. `evaluate` puts a field of the tree on a uniform grid at the finest
+  refinement level or `output_level` (`plasma_plots.amr_to_grid`), `phase_space` returns the
+  markers of a species, `dataset` and `to_netcdf` the run in the shared output format. The
+  records are this MPI rank's. Adds the `takeout`, `plasma-plots` and `xarray` dependencies;
+  needs the engine's `field_blocks` and `markers` (sapic-lpgp/sapic#163).
+
 ### Changed
 
 - `Simulation` takes the plasma-params groups: `Simulation(domain, timing, species=...,

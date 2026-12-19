@@ -16,9 +16,13 @@ sim = sapic.Simulation(
     field_bcs=FieldBCs.periodic(2),  # the default
     particle_bcs=ParticleBCs.periodic(2),
 )
-sim.run()  # to the end of the timing
+out = sim.run()  # to the end of the timing
+phi = out.evaluate("phi", t=-1)  # the potential at the end, on a uniform grid
+out.to_netcdf("run.nc")  # the run in the shared output format
 ```
 
 The groups are the classes of [plasma-params](https://max-models.github.io/plasma-params/), shared with the other plasma codes; `Tree` is SAPIC's domain. `Simulation` gathers them into a `sapic.Case` (`sim.case`), checks them against each other and against `sapic.CAPABILITIES`, and raises one error that lists every problem. A run read from a file starts with `sapic.Simulation.from_case(case)`.
+
+`run` records the fields (`rho`, `phi`, `Ex`, `Ey`) and the markers in memory, at the start, every `output.every` steps (a `plasma_params.Output`) and at the end, and returns them as a `sapic.Output`. It reads like picnic's output, through the same `takeout.RunOutput` interface: `evaluate` puts a field of the tree on a uniform grid at the finest refinement level (or `output_level`), `phase_space` gives the markers, and `dataset` and `to_netcdf` the run in the shared output format.
 
 See the [API reference](/sapic-python/api/sapic/) for every class.

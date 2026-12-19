@@ -7,7 +7,9 @@ from typing import Any
 
 import numpy as np
 from plasma_params import FieldBCs, ParticleBCs, Species, Timing
+from plasma_params import Output as OutputParams
 
+from sapic.output import Output
 from sapic.parameters import CAPABILITIES, Case, Tree, UnsupportedError
 
 try:
@@ -44,6 +46,12 @@ class Simulation:
     periodic. A run read from a file starts with `from_case`. The species are added without
     markers: `load` places them.
 
+    ``output`` (a `plasma_params.Output`, default every step) says which products `run` records,
+    in memory, and how often: the fields ``rho``, ``phi``, ``Ex``, ``Ey`` and the ``markers``.
+    `run` returns the `Output` (``sim.output``), which reads them like picnic's:
+    ``sim.run().evaluate("phi", t=-1)``; ``output_level`` is the refinement level of its grid
+    (default: the finest leaves).
+
     `run` is the Python loop; each step calls the functions of `stages` in order, so a stage can be
     inserted, replaced or removed before running:
 
@@ -58,6 +66,8 @@ class Simulation:
         species: Sequence[Species] = (),
         field_bcs: FieldBCs | None = None,
         particle_bcs: ParticleBCs | None = None,
+        output: OutputParams | None = None,
+        output_level: int | None = None,
         tolerance: float = 1e-6,
         max_iterations: int = 20_000,
         quiet: bool = True,
@@ -72,6 +82,7 @@ class Simulation:
             particle_bcs=(
                 ParticleBCs.periodic(2) if particle_bcs is None else particle_bcs
             ),
+            output=OutputParams() if output is None else output,
         )
         case.check(CAPABILITIES)
         self.case = case
@@ -84,6 +95,18 @@ class Simulation:
         self.timing = case.timing
         self.dt: float = case.timing.dt
         self.num_steps: int = case.timing.num_steps
+        assert case.output is not None
+        if case.output.path is not None:
+            raise NotImplementedError(
+                "SAPIC keeps its records in memory: give an Output without a path"
+            )
+        self.output_params: OutputParams = case.output
+        self.output = Output(
+            (),
+            products=case.output.products,
+            level=output_level,
+            parameters=case.to_dict(),
+        )
         self._engine = Engine(
             self.domain.lengths,
             self.domain.level,
@@ -95,6 +118,7 @@ class Simulation:
         self.stages: list[Stage] = [
             (name, _stage(function)) for name, function in self._engine.stages
         ]
+        self._recorded: int | None = None
         self.species: dict[str, Species] = {}
         for each in case.species:
             self.add_species(each)
@@ -104,15 +128,12 @@ class Simulation:
         """Return the simulation of ``case``, a `sapic.Case` (e.g. read from a file).
 
         ``options`` are the solver options of the constructor (``tolerance``, ...). The
-        random-number and output groups are refused: SAPIC does not read them yet.
+        random-number group is refused: SAPIC does not read it yet.
         """
         if not isinstance(case, Case):
             raise TypeError(f"case is a sapic.Case, got {case!r}")
-        unused = [
-            name for name in ("random", "output") if getattr(case, name) is not None
-        ]
-        if unused:
-            raise NotImplementedError(f"SAPIC does not read the case's {unused} yet")
+        if case.random is not None:
+            raise NotImplementedError("SAPIC does not read the case's random group yet")
         if case.nvel != 3:
             raise UnsupportedError("SAPIC", [f"{case.nvel} velocity components"])
         return cls(
@@ -121,6 +142,7 @@ class Simulation:
             species=case.species,
             field_bcs=case.field_bcs,
             particle_bcs=case.particle_bcs,
+            output=case.output,
             **options,
         )
 
@@ -149,6 +171,7 @@ class Simulation:
             species.name, species.mass, species.charge, species.weight
         )
         self.species[species.name] = species
+        self.output.add_species(species)
 
     def load(self, name: str, position: np.ndarray, velocity: np.ndarray) -> None:
         """Add markers of species ``name``: `position` is (n, 2) and `velocity` is (n, 3)."""
@@ -193,17 +216,30 @@ class Simulation:
         steps: int | None = None,
         callback: Callable[[Simulation], Any] | None = None,
         every: int = 1,
-    ) -> None:
+    ) -> Output:
         """Advance `steps` iterations, calling `callback(sim)` after every `every`-th one.
 
         Without `steps`, run to the end of the case's timing (``num_steps`` in all). Calling
-        `run` again continues from where it stopped.
+        `run` again continues from where it stopped. The products are recorded at the start,
+        every ``output.every`` steps and at the end; the return value is `output`.
         """
         if every < 1:
             raise ValueError("every must be at least 1")
         if steps is None:
             steps = max(self.num_steps - self.iteration, 0)
+        self.record()
         for _ in range(steps):
             self.step()
+            if self.iteration % self.output_params.every == 0:
+                self.record()
             if callback is not None and self.iteration % every == 0:
                 callback(self)
+        self.record()
+        return self.output
+
+    def record(self) -> None:
+        """Record the products now, unless this step is recorded already."""
+        if self._recorded == self.iteration:
+            return
+        self.output.record(self._engine, self.time)
+        self._recorded = self.iteration
