@@ -45,6 +45,15 @@ out.to_netcdf("run.nc")  # the run in the shared output format
 A run read from a file is a `sapic.Case` (the groups together, as one
 dictionary): `sapic.Simulation.from_case(case)`.
 
+A run of SAPIC’s own executable writes its fields as HDF5 mesh dumps
+(`mesh/mesh_<iteration>.h5`); `sapic.Output.from_dumps` reads them into
+the same `Output`, without the compiled SAPIC:
+
+``` python
+out = sapic.Output.from_dumps("run/mesh", dt=1e-10)  # the run's time step [s]
+out.evaluate("phi", t=-1)
+```
+
 ## Development
 
 Formatting and linting use [ruff](https://docs.astral.sh/ruff/), type

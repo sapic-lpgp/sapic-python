@@ -6,13 +6,18 @@ The records keep the tree as it was; reading a field puts it on a uniform grid o
 refinement level (`plasma_plots.amr_to_grid`: a grid cell in a coarser leaf takes its value, a
 grid cell over finer leaves their area-weighted mean), so that a SAPIC run reads like a picnic
 run: ``out.evaluate("phi", t=-1, x=0.5)``, ``out.dataset()`` in the shared format.
+
+`Output.from_dumps` reads the same fields from the HDF5 mesh dumps that SAPIC's own executable
+writes (``mesh/mesh_<iteration>.h5``, one file per rank without parallel HDF5).
 """
 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -28,6 +33,8 @@ FIELD_UNITS = {"rho": "C/m^3", "phi": "V", "Ex": "V/m", "Ey": "V/m"}
 MARKERS = "markers"
 #: the products a SAPIC run can record
 PRODUCTS = (*FIELD_UNITS, MARKERS)
+#: a mesh dump: ``mesh_<iteration>.h5``, or ``mesh_<iteration>_<rank>.h5`` per rank
+_DUMP = re.compile(r"mesh_(\d+)(?:_\d+)?\.h5")
 
 
 @dataclass(frozen=True)
@@ -101,6 +108,70 @@ class Output(takeout.RunOutput):
         if MARKERS in self.products:
             for name, records in self._markers.items():
                 records.append(engine.markers(name))
+
+    @classmethod
+    def from_dumps(
+        cls,
+        source: str | Path | Sequence[str | Path],
+        *,
+        dt: float,
+        species: Sequence[Species] = (),
+        level: int | None = None,
+        parameters: Mapping[str, Any] | None = None,
+    ) -> Output:
+        """Read the fields of SAPIC's HDF5 mesh dumps.
+
+        ``source`` is the ``mesh`` folder of a run or a list of its ``mesh_<iteration>.h5``
+        files; the files of the ranks of one iteration (``mesh_<iteration>_<rank>.h5``) are
+        joined. A dump holds ``rho``, ``phi``, ``Ex`` and ``Ey`` first (then the densities and
+        marker counts of the species, which are not read); the record of iteration ``i`` is
+        at the time ``i * dt`` [s]. ``species``, ``level`` and ``parameters`` are as in
+        `Output`; the dumps have no markers.
+        """
+        import plasma_plots
+
+        paths = (
+            sorted(Path(source).glob("mesh_*.h5"))
+            if isinstance(source, (str, Path)) and Path(source).is_dir()
+            else [Path(source)]
+            if isinstance(source, (str, Path))
+            else [Path(path) for path in source]
+        )
+        by_iteration: dict[int, list[Path]] = {}
+        for path in paths:
+            match = _DUMP.fullmatch(path.name)
+            if match is None:
+                raise ValueError(f"{path} is not a mesh dump (mesh_<iteration>.h5)")
+            by_iteration.setdefault(int(match.group(1)), []).append(path)
+        if not by_iteration:
+            raise ValueError(f"no mesh dumps (mesh_<iteration>.h5) in {source}")
+
+        output = cls(
+            species, products=tuple(FIELD_UNITS), level=level, parameters=parameters
+        )
+        for iteration in sorted(by_iteration):
+            dumps = [
+                plasma_plots.from_amr_hdf5(path) for path in by_iteration[iteration]
+            ]
+            for dump in dumps:
+                if len(dump.fields) < len(FIELD_UNITS):
+                    raise ValueError(
+                        f"a dump of iteration {iteration} has {len(dump.fields)} fields, "
+                        f"not {list(FIELD_UNITS)}"
+                    )
+            output.times.append(iteration * dt)
+            for position, name in enumerate(FIELD_UNITS):
+                output._fields[name].append(
+                    _Blocks(
+                        lower=np.concatenate([d.cells.lower for d in dumps]),
+                        upper=np.concatenate([d.cells.upper for d in dumps]),
+                        levels=np.concatenate([d.cells.levels for d in dumps]),
+                        values=np.concatenate(
+                            [list(d.fields.values())[position] for d in dumps]
+                        ),
+                    )
+                )
+        return output
 
     # takeout.RunOutput ---------------------------------------------------#
 

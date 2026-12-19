@@ -25,4 +25,12 @@ The groups are the classes of [plasma-params](https://max-models.github.io/plasm
 
 `run` records the fields (`rho`, `phi`, `Ex`, `Ey`) and the markers in memory, at the start, every `output.every` steps (a `plasma_params.Output`) and at the end, and returns them as a `sapic.Output`. It reads like picnic's output, through the same `takeout.RunOutput` interface: `evaluate` puts a field of the tree on a uniform grid at the finest refinement level (or `output_level`), `phase_space` gives the markers, and `dataset` and `to_netcdf` the run in the shared output format.
 
+A run of SAPIC's own executable writes its fields as HDF5 mesh dumps (`mesh/mesh_<iteration>.h5`);
+`sapic.Output.from_dumps` reads them into the same `Output`, without the compiled SAPIC:
+
+```python
+out = sapic.Output.from_dumps("run/mesh", dt=1e-10)  # the run's time step [s]
+out.evaluate("phi", t=-1)
+```
+
 See the [API reference](/sapic-python/api/sapic/) for every class.
